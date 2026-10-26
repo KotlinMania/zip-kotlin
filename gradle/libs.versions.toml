@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.4.20"
+kotlin = "2.4.21"
 coroutines = "1.11.0"
 serialization = "1.11.0"
 datetime = "0.8.0"
@@ -10,14 +10,14 @@ ktlint = "14.2.0"
 ktlintEngine = "1.8.0"
 kotlinxBenchmark = "0.5.0"
 constantTimeEq = "0.1.1"
-indexmap = "0.1.4"
-sha1 = "0.1.1"
+indexmap = "0.1.5"
+sha1 = "0.1.2"
 zeroize = "0.1.1"
-tempfile = "0.1.0"
-getrandom = "0.1.0"
-thiserror = "0.2.0"
-anyhow = "0.1.1"
-clap = "0.1.1"
+tempfile = "0.1.1"
+getrandom = "0.2.0"
+thiserror = "0.2.1"
+anyhow = "0.2.0"
+clap = "0.1.2"
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
@@ -31,11 +31,8 @@ kotlin-allopen = { id = "org.jetbrains.kotlin.plugin.allopen", version.ref = "ko
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
-kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }
-kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
 collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "collectionsImmutable" }
-kotlinx-benchmark-runtime = { module = "org.jetbrains.kotlinx:kotlinx-benchmark-runtime", version.ref = "kotlinxBenchmark" }
 constant-time-eq = { module = "io.github.kotlinmania:constant-time-eq-kotlin", version.ref = "constantTimeEq" }
 indexmap = { module = "io.github.kotlinmania:indexmap-kotlin", version.ref = "indexmap" }
 sha1 = { module = "io.github.kotlinmania:sha1-kotlin", version.ref = "sha1" }
@@ -49,8 +46,6 @@ clap = { module = "io.github.kotlinmania:clap-kotlin", version.ref = "clap" }
 [bundles]
 zip-commonMain = [
   "kotlinx-coroutines-core",
-  "kotlinx-serialization-core",
-  "kotlinx-serialization-json",
   "kotlinx-datetime",
   "collections-immutable",
   "indexmap",
