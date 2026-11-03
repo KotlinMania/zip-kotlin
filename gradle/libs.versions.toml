@@ -10,6 +10,7 @@ ktlint = "14.2.0"
 ktlintEngine = "1.8.0"
 kotlinxBenchmark = "0.5.0"
 constantTimeEq = "0.1.1"
+flate2 = "0.1.1"
 indexmap = "0.1.5"
 sha1 = "0.1.2"
 zeroize = "0.1.1"
@@ -20,6 +21,7 @@ anyhow = "0.2.0"
 clap = "0.1.2"
 
 [plugins]
+android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "androidKmp" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 android-kmp = { id = "com.android.kotlin.multiplatform.library", version.ref = "androidKmp" }
@@ -29,10 +31,14 @@ kotlinx-benchmark = { id = "org.jetbrains.kotlinx.benchmark", version.ref = "kot
 kotlin-allopen = { id = "org.jetbrains.kotlin.plugin.allopen", version.ref = "kotlin" }
 
 [libraries]
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }
+kotlinx-benchmark-runtime = { module = "org.jetbrains.kotlinx:kotlinx-benchmark-runtime", version.ref = "kotlinxBenchmark" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
 collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "collectionsImmutable" }
+flate2 = { module = "io.github.kotlinmania:flate2-kotlin", version.ref = "flate2" }
 constant-time-eq = { module = "io.github.kotlinmania:constant-time-eq-kotlin", version.ref = "constantTimeEq" }
 indexmap = { module = "io.github.kotlinmania:indexmap-kotlin", version.ref = "indexmap" }
 sha1 = { module = "io.github.kotlinmania:sha1-kotlin", version.ref = "sha1" }
@@ -45,6 +51,7 @@ clap = { module = "io.github.kotlinmania:clap-kotlin", version.ref = "clap" }
 
 [bundles]
 zip-commonMain = [
+  "flate2",
   "kotlinx-coroutines-core",
   "kotlinx-datetime",
   "collections-immutable",
