@@ -1,84 +1,82 @@
 // port-lint: source extra_fields/extended_timestamp.rs
+@file:OptIn(ExperimentalUnsignedTypes::class)
+
 package io.github.kotlinmania.zip.extrafields
 
-import io.github.kotlinmania.zip.ZipError
+import io.github.kotlinmania.rustlang.core.result.Result
+import io.github.kotlinmania.zip.result.ZipError
+import io.github.kotlinmania.zip.result.ZipResult
 
 /**
- * Extended timestamp, as described in https://libzip.org/specifications/extrafld.txt
+ * extended timestamp, as described in <https://libzip.org/specifications/extrafld.txt>
  */
-public data class ExtendedTimestamp(
-    public val modTime: UInt? = null,
-    public val acTime: UInt? = null,
-    public val crTime: UInt? = null,
+public open class ExtendedTimestamp(
+    public var modTime: UInt?,
+    public var acTime: UInt?,
+    public var crTime: UInt?,
 ) {
+    public open fun clone(): ExtendedTimestamp = ExtendedTimestamp(modTime, acTime, crTime)
+
+    /**
+     * returns the last modification timestamp, if defined, as UNIX epoch seconds
+     */
+    public open fun modTime(): UInt? = this.modTime
+
+    /**
+     * returns the last access timestamp, if defined, as UNIX epoch seconds
+     */
+    public open fun acTime(): UInt? = this.acTime
+
+    /**
+     * returns the creation timestamp, if defined, as UNIX epoch seconds
+     */
+    public open fun crTime(): UInt? = this.crTime
+
     public companion object {
         /**
-         * Creates an extended timestamp struct by reading the required bytes from the buffer.
+         * creates an extended timestamp struct by reading the required bytes from the reader.
+         *
+         * This method assumes that the length has already been read, therefore
+         * it must be passed as an argument
          */
-        public fun tryFromBytes(bytes: ByteArray, offset: Int, len: UShort): Result<ExtendedTimestamp> {
-            if (offset >= bytes.size) {
-                return Result.failure(ZipError.InvalidArchive("unexpected end of data"))
+        public fun <R> tryFromReader(reader: R, len: UShort): ZipResult<ExtendedTimestamp> where R : Read<R> {
+            val flags = ubyteArrayOf(0u.toUByte())
+            when (val tryResult = reader.readExact(flags)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+            val flags1 = flags[0]
+            // the `flags` field refers to the local headers and might not correspond
+            // to the len field. If the length field is 1+4, we assume that only
+            // the modification time has been set
+            // > Those times that are present will appear in the order indicated, but
+            // > any combination of times may be omitted.  (Creation time may be
+            // > present without access time, for example.)  TSize should equal
+            // > (1 + 4*(number of set bits in Flags)), as the block is currently
+            // > defined.
+            if (len != 5u.toUShort() && len.toUInt() != 1u + 4u * flags1.countOnes()) {
+                // panic("found len (len) and flags (flags:08b)");
+                return Result.Err(ZipError.UnsupportedArchive("flags and len don't match in extended timestamp field"))
             }
-            val flags = bytes[offset].toInt() and 0xFF
-            val countOnes = countSetBits(flags)
-
-            if (len.toInt() != 5 && len.toInt() != 1 + 4 * countOnes) {
-                return Result.failure(
-                    ZipError.UnsupportedArchive("flags and len don't match in extended timestamp field"),
-                )
+            if (flags1 and 0xF8 != 0) {
+                return Result.Err(ZipError.UnsupportedArchive("found unsupported timestamps in the extended timestamp header"))
             }
-
-            if ((flags and 0b11111000) != 0) {
-                return Result.failure(
-                    ZipError.UnsupportedArchive("found unsupported timestamps in the extended timestamp header"),
-                )
-            }
-
-            var currentOffset = offset + 1
             val modTime =
-                if ((flags and 0b00000001) != 0 || len.toInt() == 5) {
-                    val t = readU32Le(bytes, currentOffset)
-                    currentOffset += 4
-                    t
+                if ((flags1 and 0x1u.toUByte() == 0x1u.toUByte()) || len == 5u.toUShort()) {
+                    when (val tryResult = reader.readU32Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
                 } else {
                     null
                 }
-
             val acTime =
-                if ((flags and 0b00000010) != 0 && len.toInt() > 5) {
-                    val t = readU32Le(bytes, currentOffset)
-                    currentOffset += 4
-                    t
+                if (flags1 and 0x2u.toUByte() == 0x2u.toUByte() && len > 5u.toUShort()) {
+                    when (val tryResult = reader.readU32Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
                 } else {
                     null
                 }
-
             val crTime =
-                if ((flags and 0b00000100) != 0 && len.toInt() > 5) {
-                    val t = readU32Le(bytes, currentOffset)
-                    currentOffset += 4
-                    t
+                if (flags1 and 0x4u.toUByte() == 0x4u.toUByte() && len > 5u.toUShort()) {
+                    when (val tryResult = reader.readU32Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
                 } else {
                     null
                 }
-
-            return Result.success(ExtendedTimestamp(modTime, acTime, crTime))
+            return Result.Ok(ExtendedTimestamp(modTime = modTime, acTime = acTime, crTime = crTime))
         }
-
-        private fun countSetBits(v: Int): Int {
-            var count = 0
-            var n = v
-            while (n > 0) {
-                count += n and 1
-                n = n ushr 1
-            }
-            return count
-        }
-
-        private fun readU32Le(bytes: ByteArray, offset: Int): UInt =
-            (bytes[offset].toInt() and 0xFF).toUInt() or
-                ((bytes[offset + 1].toInt() and 0xFF).toUInt() shl 8) or
-                ((bytes[offset + 2].toInt() and 0xFF).toUInt() shl 16) or
-                ((bytes[offset + 3].toInt() and 0xFF).toUInt() shl 24)
     }
 }
