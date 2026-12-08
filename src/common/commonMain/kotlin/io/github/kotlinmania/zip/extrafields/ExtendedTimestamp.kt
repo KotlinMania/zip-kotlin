@@ -19,6 +19,8 @@ public open class ExtendedTimestamp(
 ) {
     public open fun clone(): ExtendedTimestamp = ExtendedTimestamp(modTime, acTime, crTime)
 
+    override fun toString(): String = "ExtendedTimestamp(modTime=$modTime, acTime=$acTime, crTime=$crTime)"
+
     /**
      * returns the last modification timestamp, if defined, as UNIX epoch seconds
      */

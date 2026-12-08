@@ -93,3 +93,15 @@ zip-kotlin-lzma-featureMain = [
 zip-kotlin-time-featureTest = [
   "time-kotlin",
 ]
+zip-kotlin-deflate-zopfli-featureTest = [
+  "rust-lang-kotlin",
+]
+zip-kotlin-bzip2-featureTest = [
+  "rust-lang-kotlin",
+]
+zip-kotlin-without-unreserved-featureTest = [
+  "rust-lang-kotlin",
+]
+zip-kotlin-deflate64-featureTest = [
+  "rust-lang-kotlin",
+]

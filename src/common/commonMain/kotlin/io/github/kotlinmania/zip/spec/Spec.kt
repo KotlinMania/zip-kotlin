@@ -278,6 +278,8 @@ public open class Zip32CDEBlock(
 ) : Pod<Zip32CDEBlock>, FixedSizeBlock<Zip32CDEBlock> {
     public open fun clone(): Zip32CDEBlock = Zip32CDEBlock(magic, diskNumber, diskWithCentralDirectory, numberOfFilesOnThisDisk, numberOfFiles, centralDirectorySize, centralDirectoryOffset, zipFileCommentLength)
 
+    override fun toString(): String = "Zip32CDEBlock(magic=$magic, diskNumber=$diskNumber, diskWithCentralDirectory=$diskWithCentralDirectory, numberOfFilesOnThisDisk=$numberOfFilesOnThisDisk, numberOfFiles=$numberOfFiles, centralDirectorySize=$centralDirectorySize, centralDirectoryOffset=$centralDirectoryOffset, zipFileCommentLength=$zipFileCommentLength)"
+
     public override val MAGIC: Magic
         get() = Companion.MAGIC
 
@@ -326,6 +328,8 @@ public open class Zip32CentralDirectoryEnd(
     public var centralDirectoryOffset: UInt,
     public var zipFileComment: List<UByte>,
 ) {
+    override fun toString(): String = "Zip32CentralDirectoryEnd(diskNumber=$diskNumber, diskWithCentralDirectory=$diskWithCentralDirectory, numberOfFilesOnThisDisk=$numberOfFilesOnThisDisk, numberOfFiles=$numberOfFiles, centralDirectorySize=$centralDirectorySize, centralDirectoryOffset=$centralDirectoryOffset, zipFileComment=$zipFileComment)"
+
     public open fun intoBlockAndComment(): Pair<Zip32CDEBlock, List<UByte>> {
         val diskNumber = this.diskNumber
         val diskWithCentralDirectory = this.diskWithCentralDirectory

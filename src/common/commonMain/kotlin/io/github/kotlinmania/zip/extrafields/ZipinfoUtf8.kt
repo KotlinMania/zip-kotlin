@@ -21,6 +21,8 @@ public open class UnicodeExtraField(
 ) {
     public open fun clone(): UnicodeExtraField = UnicodeExtraField(crc32, content)
 
+    override fun toString(): String = "UnicodeExtraField(crc32=$crc32, content=$content)"
+
     /**
      * Verifies the checksum and returns the content.
      */

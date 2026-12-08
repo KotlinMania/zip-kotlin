@@ -3,11 +3,11 @@ package io.github.kotlinmania.zip.types
 
 import io.github.kotlinmania.arbitrary.Arbitrary
 import io.github.kotlinmania.arbitrary.Unstructured
-import io.github.kotlinmania.chrono.Datelike
-import io.github.kotlinmania.chrono.NaiveDate
-import io.github.kotlinmania.chrono.NaiveDateTime
-import io.github.kotlinmania.chrono.NaiveTime
-import io.github.kotlinmania.chrono.Timelike
+import io.github.kotlinmania.chrono.naive.date.NaiveDate
+import io.github.kotlinmania.chrono.naive.datetime.NaiveDateTime
+import io.github.kotlinmania.chrono.naive.time.NaiveTime
+import io.github.kotlinmania.chrono.traits.Datelike
+import io.github.kotlinmania.chrono.traits.Timelike
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
 import io.github.kotlinmania.rustlang.alloc.io.read.Read
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
@@ -184,6 +184,20 @@ public open class DateTime(
     internal var timepart: UShort,
 ) : Arbitrary {
     public open fun clone(): DateTime = DateTime(datepart, timepart)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DateTime) return false
+        if (this.datepart != other.datepart) return false
+        if (this.timepart != other.timepart) return false
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = this.datepart.hashCode()
+        result = 31 * result + this.timepart.hashCode()
+        return result
+    }
 
     public open fun fmt(f: StringBuilder): Result<Unit, Error> {
         if (this == DateTime.default()) {
@@ -416,15 +430,15 @@ public open class DateTime(
 }
 
 public fun tryFromNaiveDateTime(value: DateTime): Result<NaiveDateTime, DateTimeRangeError> {
-    val date = when (val tryResult = NaiveDate.fromYmdOpt(value.year().into(), value.month().into(), value.day().into()).okOr(DateTimeRangeError())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<NaiveDateTime, DateTimeRangeError>(tryResult.errValue()) }
-    val time = when (val tryResult = NaiveTime.fromHmsOpt(value.hour().into(), value.minute().into(), value.second().into()).okOr(DateTimeRangeError())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<NaiveDateTime, DateTimeRangeError>(tryResult.errValue()) }
+    val date = when (val tryResult = NaiveDate.fromYmdOpt(value.year().toInt(), value.month().toUInt(), value.day().toUInt()).okOr(DateTimeRangeError())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<NaiveDateTime, DateTimeRangeError>(tryResult.errValue()) }
+    val time = when (val tryResult = NaiveTime.fromHmsOpt(value.hour().toUInt(), value.minute().toUInt(), value.second().toUInt()).okOr(DateTimeRangeError())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<NaiveDateTime, DateTimeRangeError>(tryResult.errValue()) }
     return Result.Ok<NaiveDateTime, DateTimeRangeError>(NaiveDateTime.new(date, time))
 }
 
 public fun fromUShortUShort(dt: DateTime): Pair<UShort, UShort> = Pair(dt.datepart(), dt.timepart())
 
 public fun tryFromOffsetDateTime(dt: DateTime): Result<OffsetDateTime, ComponentRange> {
-    val date = when (val tryResult = Date.fromCalendarDate(dt.year().toInt(), when (val tryResult = Month.tryFrom(dt.month().toInt())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<OffsetDateTime, ComponentRange>(tryResult.errValue()) }, dt.day().toInt())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<OffsetDateTime, ComponentRange>(tryResult.errValue()) }
+    val date = when (val tryResult = Date.fromCalendarDate(dt.year().toInt(), when (val tryResult = Month.tryFrom(dt.month())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<OffsetDateTime, ComponentRange>(tryResult.errValue()) }, dt.day().toInt())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<OffsetDateTime, ComponentRange>(tryResult.errValue()) }
     val time = when (val tryResult = Time.fromHms(dt.hour().toInt(), dt.minute().toInt(), dt.second().toInt())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<OffsetDateTime, ComponentRange>(tryResult.errValue()) }
     return Result.Ok<OffsetDateTime, ComponentRange>(PrimitiveDateTime.new(date, time).assumeUtc())
 }
@@ -550,6 +564,8 @@ public open class ZipFileData internal constructor(
         internal set
 
     public open fun clone(): ZipFileData = ZipFileData(system, versionMadeBy, encrypted, isUtf8, usingDataDescriptor, compressionMethod, compressionLevel, lastModifiedTime, crc32, compressedSize, uncompressedSize, fileName, fileNameRaw, extraField, centralExtraField, fileComment, headerStart, extraDataStart, centralHeaderStart, dataStart, externalAttributes, largeFile, aesMode, aesExtraDataStart, extraFields)
+
+    override fun toString(): String = "ZipFileData(system=$system, versionMadeBy=$versionMadeBy, encrypted=$encrypted, isUtf8=$isUtf8, usingDataDescriptor=$usingDataDescriptor, compressionMethod=$compressionMethod, compressionLevel=$compressionLevel, lastModifiedTime=$lastModifiedTime, crc32=$crc32, compressedSize=$compressedSize, uncompressedSize=$uncompressedSize, fileName=$fileName, fileNameRaw=$fileNameRaw, extraField=$extraField, centralExtraField=$centralExtraField, fileComment=$fileComment, headerStart=$headerStart, extraDataStart=$extraDataStart, centralHeaderStart=$centralHeaderStart, dataStart=$dataStart, externalAttributes=$externalAttributes, largeFile=$largeFile, aesMode=$aesMode, aesExtraDataStart=$aesExtraDataStart, extraFields=$extraFields)"
 
     /**
      * Get the starting offset of the data of the compressed file
@@ -854,6 +870,8 @@ public open class ZipCentralEntryBlock(
 ) : Pod<ZipCentralEntryBlock>, FixedSizeBlock<ZipCentralEntryBlock> {
     public open fun clone(): ZipCentralEntryBlock = ZipCentralEntryBlock(magic, versionMadeBy, versionToExtract, flags, compressionMethod, lastModTime, lastModDate, crc32, compressedSize, uncompressedSize, fileNameLength, extraFieldLength, fileCommentLength, diskNumber, internalFileAttributes, externalFileAttributes, offset)
 
+    override fun toString(): String = "ZipCentralEntryBlock(magic=$magic, versionMadeBy=$versionMadeBy, versionToExtract=$versionToExtract, flags=$flags, compressionMethod=$compressionMethod, lastModTime=$lastModTime, lastModDate=$lastModDate, crc32=$crc32, compressedSize=$compressedSize, uncompressedSize=$uncompressedSize, fileNameLength=$fileNameLength, extraFieldLength=$extraFieldLength, fileCommentLength=$fileCommentLength, diskNumber=$diskNumber, internalFileAttributes=$internalFileAttributes, externalFileAttributes=$externalFileAttributes, offset=$offset)"
+
     public override val MAGIC: Magic
         get() = Companion.MAGIC
 
@@ -888,6 +906,8 @@ public open class ZipLocalEntryBlock(
 ) : Pod<ZipLocalEntryBlock>, FixedSizeBlock<ZipLocalEntryBlock> {
     public open fun clone(): ZipLocalEntryBlock = ZipLocalEntryBlock(magic, versionMadeBy, flags, compressionMethod, lastModTime, lastModDate, crc32, compressedSize, uncompressedSize, fileNameLength, extraFieldLength)
 
+    override fun toString(): String = "ZipLocalEntryBlock(magic=$magic, versionMadeBy=$versionMadeBy, flags=$flags, compressionMethod=$compressionMethod, lastModTime=$lastModTime, lastModDate=$lastModDate, crc32=$crc32, compressedSize=$compressedSize, uncompressedSize=$uncompressedSize, fileNameLength=$fileNameLength, extraFieldLength=$extraFieldLength)"
+
     public override val MAGIC: Magic
         get() = Companion.MAGIC
 
@@ -915,6 +935,8 @@ public open class Zip64ExtraFieldBlock(
     public var headerStart: ULong?,
 ) {
     public open fun clone(): Zip64ExtraFieldBlock = Zip64ExtraFieldBlock(magic, size, uncompressedSize, compressedSize, headerStart)
+
+    override fun toString(): String = "Zip64ExtraFieldBlock(magic=$magic, size=$size, uncompressedSize=$uncompressedSize, compressedSize=$compressedSize, headerStart=$headerStart)"
 
     public open fun fullSize(): Int {
         check(this.size > 0u.toUShort())

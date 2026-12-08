@@ -1,9 +1,9 @@
 // port-lint: source crc32.rs
 package io.github.kotlinmania.zip.crc32
 
-import io.github.kotlinmania.anyhow.error.new
 import io.github.kotlinmania.crc32fast.Hasher
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
+import io.github.kotlinmania.rustlang.alloc.io.error.new
 import io.github.kotlinmania.rustlang.alloc.io.read.Read
 import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
 import io.github.kotlinmania.rustlang.alloc.vec.Vec

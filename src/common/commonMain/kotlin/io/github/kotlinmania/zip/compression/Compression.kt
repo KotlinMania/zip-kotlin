@@ -11,6 +11,8 @@ import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.xz2.bufread.XzDecoder
 import io.github.kotlinmania.zip.result.ZipError
 import io.github.kotlinmania.zip.result.ZipResult
+import io.github.kotlinmania.zip.zipcrypto.finish
+import io.github.kotlinmania.zip.zipcrypto.intoInner
 import io.github.kotlinmania.zstd.stream.raw.Decoder
 
 // Possible ZIP compression methods.

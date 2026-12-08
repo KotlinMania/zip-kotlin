@@ -1,8 +1,8 @@
 // port-lint: source result.rs
 package io.github.kotlinmania.zip.result
 
-import io.github.kotlinmania.anyhow.error.new
 import io.github.kotlinmania.displaydoc.Display
+import io.github.kotlinmania.rustlang.alloc.io.error.new
 import io.github.kotlinmania.rustlang.alloc.string.FromUtf8Error
 import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
 import io.github.kotlinmania.rustlang.core.num.error.TryFromIntError

@@ -1,12 +1,12 @@
 // port-lint: source read/lzma.rs
 package io.github.kotlinmania.zip.read.lzma
 
-import io.github.kotlinmania.anyhow.error.new
 import io.github.kotlinmania.lzmars.decompress.Options
 import io.github.kotlinmania.lzmars.decompress.Stream
 import io.github.kotlinmania.lzmars.decompress.UnpackedSize
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
 import io.github.kotlinmania.rustlang.alloc.io.bufread.BufRead
+import io.github.kotlinmania.rustlang.alloc.io.error.new
 import io.github.kotlinmania.rustlang.alloc.io.read.Read
 import io.github.kotlinmania.rustlang.core.io.error.Error
 import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
@@ -21,6 +21,8 @@ public open class LzmaDecoder<R> internal constructor(
 ) {
     public var stream: Stream<VecDeque<UByte, Global>> = streamCtorArg
         internal set
+
+    override fun toString(): String = "LzmaDecoder(compressedReader=$compressedReader, stream=$stream)"
 
     public companion object {
         public operator fun <R> invoke(

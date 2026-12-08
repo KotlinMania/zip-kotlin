@@ -21,6 +21,22 @@ public open class TestBlock(
 ) : Pod<TestBlock>, FixedSizeBlock<TestBlock> {
     public open fun clone(): TestBlock = TestBlock(magic, fileNameLength)
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TestBlock) return false
+        if (this.magic != other.magic) return false
+        if (this.fileNameLength != other.fileNameLength) return false
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = this.magic.hashCode()
+        result = 31 * result + this.fileNameLength.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "TestBlock(magic=$magic, fileNameLength=$fileNameLength)"
+
     public override val MAGIC: Magic
         get() = Companion.MAGIC
 

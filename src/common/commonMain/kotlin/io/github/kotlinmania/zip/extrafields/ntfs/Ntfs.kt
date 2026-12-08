@@ -24,6 +24,8 @@ public open class Ntfs(
 ) {
     public open fun clone(): Ntfs = Ntfs(mtime, atime, ctime)
 
+    override fun toString(): String = "Ntfs(mtime=$mtime, atime=$atime, ctime=$ctime)"
+
     /**
      * Returns the file last modification time as a file time.
      */

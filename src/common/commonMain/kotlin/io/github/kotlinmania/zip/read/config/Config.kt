@@ -12,6 +12,8 @@ public open class Config(
 ) {
     public open fun clone(): Config = Config(archiveOffset)
 
+    override fun toString(): String = "Config(archiveOffset=$archiveOffset)"
+
     public companion object {
         public fun default(): Config = Config(null as ArchiveOffset)
     }

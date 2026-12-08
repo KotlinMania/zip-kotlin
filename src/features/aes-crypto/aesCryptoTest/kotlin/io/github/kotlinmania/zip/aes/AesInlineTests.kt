@@ -7,6 +7,7 @@ import io.github.kotlinmania.rustlang.core.io.cursor.Cursor
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.slice.len
 import io.github.kotlinmania.rustlang.core.str.len
+import io.github.kotlinmania.zip.crc32.readToEnd
 import io.github.kotlinmania.zip.result.ZipError
 import io.github.kotlinmania.zip.types.AesMode
 

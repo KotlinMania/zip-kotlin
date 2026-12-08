@@ -3,13 +3,13 @@
 
 package io.github.kotlinmania.zip.aes
 
-import io.github.kotlinmania.anyhow.error.new
 import io.github.kotlinmania.constanttimeeq.constantTimeEq
 import io.github.kotlinmania.getrandom.fill
 import io.github.kotlinmania.hmac.Mac
 import io.github.kotlinmania.hmac.optim.Hmac
 import io.github.kotlinmania.pbkdf2.pbkdf2
 import io.github.kotlinmania.rustlang.alloc.alloc.Global
+import io.github.kotlinmania.rustlang.alloc.io.error.new
 import io.github.kotlinmania.rustlang.alloc.io.read.Read
 import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.alloc.vec.withCapacity
