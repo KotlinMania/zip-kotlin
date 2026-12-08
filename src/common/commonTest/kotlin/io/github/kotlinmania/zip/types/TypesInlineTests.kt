@@ -1,13 +1,19 @@
 // port-lint: tests types.rs
 package io.github.kotlinmania.zip.types
 
+import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
+import io.github.kotlinmania.rustlang.alloc.vec.Vec
+import io.github.kotlinmania.rustlang.alloc.vec.new
 import io.github.kotlinmania.rustlang.core.clone.clone
 import io.github.kotlinmania.rustlang.core.cmp.Ordering
 import io.github.kotlinmania.rustlang.core.cmp.Ordering.Equal
+import io.github.kotlinmania.rustlang.core.cmp.cmp
 import io.github.kotlinmania.rustlang.core.convert.num.from
-import io.github.kotlinmania.rustlang.core.result.Result
+import io.github.kotlinmania.rustlang.std.path.PathBuf
 import io.github.kotlinmania.rustlang.std.sync.oncelock.OnceLock
-import io.github.kotlinmania.zip.PathBuf
+import io.github.kotlinmania.time.OffsetDateTime
+import io.github.kotlinmania.time.formatdescription.wellknown.Rfc3339
+import io.github.kotlinmania.time.macros.datetime
 import io.github.kotlinmania.zip.compression.CompressionMethod
 
 // Types that specify what is contained in a ZIP.
@@ -27,8 +33,8 @@ public class TypesInlineTests {
 
     @kotlin.test.Test
     public fun sanitize() {
-        val fileName = "/path/../../../../etc/./passwd\u0000/etc/shadow".toString()
-        val data = ZipFileData(system = System.Dos, versionMadeBy = 0u.toUByte(), encrypted = false, usingDataDescriptor = false, isUtf8 = true, compressionMethod = CompressionMethod.Stored, compressionLevel = null, lastModifiedTime = null, crc32 = 0u, compressedSize = 0uL, uncompressedSize = 0uL, fileName = fileName.clone().intoBoxedStr(), fileNameRaw = fileName.intoBytes().intoBoxedSlice(), extraField = null, centralExtraField = null, fileComment = "".intoBoxedStr(), headerStart = 0uL, extraDataStart = null, dataStart = OnceLock.new(), centralHeaderStart = 0uL, externalAttributes = 0u, largeFile = false, aesMode = null, aesExtraDataStart = 0uL, extraFields = mutableListOf())
+        val fileName = RustAllocString.from("/path/../../../../etc/./passwd\u0000/etc/shadow")
+        val data = ZipFileData(system = System.Dos, versionMadeBy = 0u.toUByte(), encrypted = false, usingDataDescriptor = false, isUtf8 = true, compressionMethod = CompressionMethod.Stored, compressionLevel = null, lastModifiedTime = null, crc32 = 0u, compressedSize = 0uL, uncompressedSize = 0uL, fileName = fileName.clone().intoBoxedStr(), fileNameRaw = fileName.intoBytes().intoBoxedSlice(), extraField = null, centralExtraField = null, fileComment = RustAllocString.withCapacity(0).intoBoxedStr(), headerStart = 0uL, extraDataStart = null, dataStart = OnceLock.new(), centralHeaderStart = 0uL, externalAttributes = 0u, largeFile = false, aesMode = null, aesExtraDataStart = 0uL, extraFields = Vec.new())
         check(data.fileNameSanitized() == PathBuf.from("path/etc/passwd"))
     }
 
@@ -42,8 +48,8 @@ public class TypesInlineTests {
     @kotlin.test.Test
     public fun datetimeMax() {
         val dt = DateTime.fromDateAndTime(2107u.toUShort(), 12u.toUByte(), 31u.toUByte(), 23u.toUByte(), 59u.toUByte(), 58u.toUByte()).unwrap()
-        check(dt.timepart() == 0xBF7D)
-        check(dt.datepart() == 0xFF9F)
+        check(dt.timepart() == 0xBF7Du.toUShort())
+        check(dt.datepart() == 0xFF9Fu.toUShort())
     }
 
     @kotlin.test.Test
@@ -81,9 +87,9 @@ public class TypesInlineTests {
 
     @kotlin.test.Test
     public fun datetimeDisplay() {
-        check("${DateTime.default()}" == "1980-01-01 00:00:00")
-        check("${DateTime.fromDateAndTime(2018u.toUShort(), 11u.toUByte(), 17u.toUByte(), 10u.toUByte(), 38u.toUByte(), 30u.toUByte()).unwrap()}" == "2018-11-17 10:38:30")
-        check("${DateTime.fromDateAndTime(2107u.toUShort(), 12u.toUByte(), 31u.toUByte(), 23u.toUByte(), 59u.toUByte(), 58u.toUByte()).unwrap()}" == "2107-12-31 23:59:58")
+        check(RustAllocString.from("${DateTime.default()}") == "1980-01-01 00:00:00")
+        check(RustAllocString.from("${DateTime.fromDateAndTime(2018u.toUShort(), 11u.toUByte(), 17u.toUByte(), 10u.toUByte(), 38u.toUByte(), 30u.toUByte()).unwrap()}") == "2018-11-17 10:38:30")
+        check(RustAllocString.from("${DateTime.fromDateAndTime(2107u.toUShort(), 12u.toUByte(), 31u.toUByte(), 23u.toUByte(), 59u.toUByte(), 58u.toUByte()).unwrap()}") == "2107-12-31 23:59:58")
     }
 
     @kotlin.test.Test
@@ -126,60 +132,21 @@ public class TypesInlineTests {
     }
 
     @kotlin.test.Test
-    public fun datetimeTryFromOffsetDatetime() {
-        // 2018-11-17 10:38:30
-        val dt = DateTime.tryFrom(datetime(2018, 11, 17, 10, 38, 30, UTC)).unwrap()
-        check(dt.year() == 2018)
-        check(dt.month() == 11)
-        check(dt.day() == 17)
-        check(dt.hour() == 10)
-        check(dt.minute() == 38)
-        check(dt.second() == 30)
-    }
-
-    @kotlin.test.Test
-    public fun datetimeTryFromBounds() {
-        // 1979-12-31 23:59:59
-        check(DateTime.tryFrom(datetime(1979, 12, 31, 23, 59, 59, UTC)).isErr())
-        // 1980-01-01 00:00:00
-        check(DateTime.tryFrom(datetime(1980, 1, 1, 0, 0, 0, UTC)).isOk())
-        // 2107-12-31 23:59:59
-        check(DateTime.tryFrom(datetime(2107, 12, 31, 23, 59, 59, UTC)).isOk())
-        // 2108-01-01 00:00:00
-        check(DateTime.tryFrom(datetime(2108, 1, 1, 0, 0, 0, UTC)).isErr())
-    }
-
-    @kotlin.test.Test
-    public fun offsetDatetimeTryFromDatetime() {
-        // 2018-11-17 10:38:30 UTC
-        val dt = OffsetDateTime.tryFrom(DateTime.tryFromMsdos(0x4D71u.toUShort(), 0x54CFu.toUShort()).unwrap()).unwrap()
-        check(dt == datetime(2018, 11, 17, 10, 38, 30, UTC))
-    }
-
-    @kotlin.test.Test
-    public fun offsetDatetimeTryFromBounds() {
-        // 1980-00-00 00:00:00
-        check(OffsetDateTime.tryFrom(DateTime.fromMsdosUnchecked(0x0000u.toUShort(), 0x0000u.toUShort())).isErr())
-        // 2107-15-31 31:63:62
-        check(OffsetDateTime.tryFrom(DateTime.fromMsdosUnchecked(0xFFFFu.toUShort(), 0xFFFFu.toUShort())).isErr())
-    }
-
-    @kotlin.test.Test
     public fun timeConversion() {
         val dt = DateTime.tryFromMsdos(0x4D71u.toUShort(), 0x54CFu.toUShort()).unwrap()
-        check(dt.year() == 2018)
-        check(dt.month() == 11)
-        check(dt.day() == 17)
-        check(dt.hour() == 10)
-        check(dt.minute() == 38)
-        check(dt.second() == 30)
+        check(dt.year() == 2018u.toUShort())
+        check(dt.month() == 11u.toUByte())
+        check(dt.day() == 17u.toUByte())
+        check(dt.hour() == 10u.toUByte())
+        check(dt.minute() == 38u.toUByte())
+        check(dt.second() == 30u.toUByte())
         val dt1 = DateTime.tryFrom(Pair(0x4D71, 0x54CF)).unwrap()
-        check(dt1.year() == 2018)
-        check(dt1.month() == 11)
-        check(dt1.day() == 17)
-        check(dt1.hour() == 10)
-        check(dt1.minute() == 38)
-        check(dt1.second() == 30)
+        check(dt1.year() == 2018u.toUShort())
+        check(dt1.month() == 11u.toUByte())
+        check(dt1.day() == 17u.toUByte())
+        check(dt1.hour() == 10u.toUByte())
+        check(dt1.minute() == 38u.toUByte())
+        check(dt1.second() == 30u.toUByte())
         check(dt1.toTime().unwrap().format(Rfc3339).unwrap() == "2018-11-17T10:38:30Z")
         check(Pair.from(dt1) == Pair(0x4D71, 0x54CF))
     }
@@ -202,12 +169,5 @@ public class TypesInlineTests {
         check(dt1.minute() == 0u.toUByte())
         check(dt1.second() == 0u.toUByte())
         check(dt1.toTime().isErr())
-    }
-
-    @kotlin.test.Test
-    public fun timeAtJanuary() {
-        // 2020-01-01 00:00:00
-        val clock = OffsetDateTime.fromUnixTimestamp(1577836800).unwrap()
-        check(DateTime.tryFrom(clock).isOk())
     }
 }

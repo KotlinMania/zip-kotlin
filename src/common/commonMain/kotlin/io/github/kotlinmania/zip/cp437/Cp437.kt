@@ -1,7 +1,9 @@
 // port-lint: source cp437.rs
 package io.github.kotlinmania.zip.cp437
 
-import io.github.kotlinmania.rustlang.core.result.Result
+import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
+import io.github.kotlinmania.rustlang.core.char.fromU32
+import io.github.kotlinmania.rustlang.core.str.fromUtf8
 
 // Convert a string in IBM codepage 437 to UTF-8
 
@@ -17,13 +19,13 @@ public interface FromCp437<out Target> {
 }
 
 public fun List<UByte>.fromCp437(): String =
-    if (this.all({ c -> c < 0x80 })) {
-        String.fromUtf8(this).unwrap().into()
+    if (this.all({ c -> c < 0x80u.toUByte() })) {
+        fromUtf8(this).unwrap().into()
     } else {
-        this.map({ c -> toChar(c) }).joinToString("").into()
+        RustAllocString.from(this.map({ c -> toChar(c) }).joinToString("")).into()
     }
 
-public fun toChar(input: UByte): Char {
+internal fun toChar(input: UByte): Char {
     val output =
         when (input) {
             in 0x00u.toUByte()..0x7fu.toUByte() -> input.toUInt()
@@ -156,5 +158,5 @@ public fun toChar(input: UByte): Char {
             0xfeu.toUByte() -> 0x25a0
             0xffu.toUByte() -> 0x00a0
         }
-    return Char.fromU32(output).unwrap()
+    return fromU32(output)!!
 }

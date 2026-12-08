@@ -1,13 +1,19 @@
 // port-lint: source read/magic_finder.rs
 package io.github.kotlinmania.zip.read.magicfinder
 
-import io.github.kotlinmania.rustlang.core.cmp.clamp
+import io.github.kotlinmania.memchr.memmem.Finder
+import io.github.kotlinmania.memchr.memmem.FinderRev
+import io.github.kotlinmania.rustlang.alloc.io.read.Read
+import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.core.cmp.min
+import io.github.kotlinmania.rustlang.core.io.seek.Seek
+import io.github.kotlinmania.rustlang.core.io.seek.SeekFrom
 import io.github.kotlinmania.rustlang.core.num.saturatingAdd
 import io.github.kotlinmania.rustlang.core.num.saturatingSub
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.slice.len
 import io.github.kotlinmania.rustlang.core.str.len
+import io.github.kotlinmania.zip.read.seek
 import io.github.kotlinmania.zip.result.ZipResult
 
 public interface FinderDirection<T> {
@@ -35,7 +41,13 @@ public open class Forward(
             value = v
         }
 
-    public override fun find(haystack: List<UByte>): Int? = this.value.indexOf(haystack).takeIf { it >= 0 }
+    public override fun new(needle: List<UByte>): Forward = Companion.new(needle)
+
+    public override fun resetCursor(bounds: Pair<ULong, ULong>, windowSize: Int): ULong = Companion.resetCursor(bounds, windowSize)
+
+    public override fun scopeWindow(window: List<UByte>, midWindowOffset: Int): Pair<List<UByte>, Int> = Companion.scopeWindow(window, midWindowOffset)
+
+    public override fun find(haystack: List<UByte>): Int? = this.value.find(haystack)
 
     public override fun needle(): List<UByte> = this.value.needle()
 
@@ -71,6 +83,12 @@ public open class Backwards(
         set(v) {
             value = v
         }
+
+    public override fun new(needle: List<UByte>): Backwards = Companion.new(needle)
+
+    public override fun resetCursor(bounds: Pair<ULong, ULong>, windowSize: Int): ULong = Companion.resetCursor(bounds, windowSize)
+
+    public override fun scopeWindow(window: List<UByte>, midWindowOffset: Int): Pair<List<UByte>, Int> = Companion.scopeWindow(window, midWindowOffset)
 
     public override fun find(haystack: List<UByte>): Int? = this.value.rfind(haystack)
 
@@ -119,7 +137,7 @@ public fun <T : FinderDirection<T>> MagicFinder.Companion.new(magicBytes: List<U
     // Smaller buffer size would be unable to locate bytes.
     // Equal buffer size would stall (the window could not be moved).
     check(BUFFER_SIZE >= magicBytes.size)
-    return MagicFinder(buffer = MutableList((BUFFER_SIZE).toInt()) { 0 }.intoBoxedSlice(), finder = newTFn(magicBytes), cursor = resetCursorTFn(Pair(startInclusive, endExclusive), BUFFER_SIZE), midBufferOffset = null, bounds = Pair(startInclusive, endExclusive))
+    return MagicFinder(buffer = Vec.fromElem(0, BUFFER_SIZE).intoBoxedSlice(), finder = newTFn(magicBytes), cursor = resetCursorTFn(Pair(startInclusive, endExclusive), BUFFER_SIZE), midBufferOffset = null, bounds = Pair(startInclusive, endExclusive))
 }
 
 /**
@@ -153,8 +171,8 @@ public fun <T : FinderDirection<T>, R> MagicFinder<T>.next(reader: R, scopeWindo
         }
         val window = ((this.buffer).subList(0, (windowEnd - windowStart).toInt()))
         if (this.midBufferOffset == null) {
-            when (val tryResult = reader.seek(SeekFrom.Start(windowStart))) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            when (val tryResult = reader.readExact(window)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+            when (val tryResult = reader.seek(SeekFrom.Start(windowStart))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            when (val tryResult = reader.readExact(window)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
         }
         val (window1, windowStartOffset) =
             when (val matchVal = this.midBufferOffset) {
@@ -164,12 +182,12 @@ public fun <T : FinderDirection<T>, R> MagicFinder<T>.next(reader: R, scopeWindo
                     scopeWindowTFn(window, midBufferOffset)
                 }
             }
-        when (val matchVal1 = this.finder.indexOf(window1).takeIf { it >= 0 }) {
+        when (val matchVal1 = this.finder.find(window1)) {
             null -> {}
             else -> {
                 val offset = matchVal1
                 val magicPos = windowStart + windowStartOffset.toULong() + offset.toULong()
-                when (val tryResult = reader.seek(SeekFrom.Start(magicPos))) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+                when (val tryResult = reader.seek(SeekFrom.Start(magicPos))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
                 this.midBufferOffset = this.finder.moveScope(windowStartOffset + offset)
                 return Result.Ok(magicPos)
             }
@@ -178,7 +196,7 @@ public fun <T : FinderDirection<T>, R> MagicFinder<T>.next(reader: R, scopeWindo
         when (val matchVal2 = this.finder.moveCursor(this.cursor, this.bounds, this.buffer.size)) {
             null -> {
                 // Destroy the finder when we've reached the end of the bounds.
-                this.bounds.first = this.bounds.second
+                this.bounds = this.bounds.copy(first = this.bounds.second)
                 break
             }
             else -> {
@@ -203,55 +221,11 @@ public open class OptimisticMagicFinder<Direction>(
     public var inner: MagicFinder<Direction>,
     public var initialGuess: Pair<ULong, Boolean>?,
 ) {
-    /**
-     * Repurpose the finder for different bytes, bounds and initial guesses.
-     */
-    public open fun repurpose(magicBytes: List<UByte>, bounds: Pair<ULong, ULong>, initialGuess: Pair<ULong, Boolean>?): OptimisticMagicFinder<Direction> {
-        check(magicBytes.size <= STACK_BUFFER_SIZE)
-        this.inner.repurpose(magicBytes, bounds)
-        this.initialGuess = initialGuess
-        return this
-    }
-
-    /**
-     * Equivalent to `nextBack`, with an optional initial guess attempted before
-     * proceeding with reading from the back of the reader.
-     */
-    public open fun <R> next(reader: R): ZipResult<ULong?> where R : Read<R>, R : Seek {
-        when (val matchVal = this.initialGuess) {
-            null -> {}
-            else -> {
-                val v = matchVal.first
-                val mandatory = matchVal.second
-                when (val tryResult = reader.seek(SeekFrom.Start(v))) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-                val buffer = MutableList(STACK_BUFFER_SIZE) { 0 }
-                val buffer1 = buffer.subList(0, this.inner.finder.needle().len())
-                // Attempt to match only if there's enough space for the needle
-                if (v.saturatingAdd(buffer1.len().toULong()) <= this.inner.bounds.second) {
-                    when (val tryResult = reader.readExact(buffer1)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-                    // If a match is found, yield it.
-                    if (this.inner.finder.needle() == buffer1) {
-                        this.initialGuess.also { this.initialGuess = null }
-                        when (val tryResult = reader.seek(SeekFrom.Start(v))) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-                        return Result.Ok(v)
-                    }
-                }
-                // If a match is not found, but the initial guess was mandatory, return an error.
-                if (mandatory) {
-                    return Result.Ok(null)
-                }
-                // If the initial guess was not mandatory, remove it, as it was not found.
-                this.initialGuess.also { this.initialGuess = null }
-            }
-        }
-        return this.inner.next(reader)
-    }
-
     public companion object {
         /**
          * Create a new empty optimistic magic bytes finder.
          */
-        public fun <Direction> newEmpty(): OptimisticMagicFinder<Direction> = OptimisticMagicFinder(inner = MagicFinder.new(listOf(), 0, 0), initialGuess = null)
+        public fun <Direction : FinderDirection<Direction>> newEmpty(): OptimisticMagicFinder<Direction> = OptimisticMagicFinder(inner = MagicFinder.new(listOf(), 0uL, 0uL), initialGuess = null)
     }
 }
 
@@ -261,3 +235,47 @@ public open class OptimisticMagicFinder<Direction>(
  * We only use magic bytes of size 4 at the moment.
  */
 public val STACK_BUFFER_SIZE: Int = 8
+
+/**
+ * Repurpose the finder for different bytes, bounds and initial guesses.
+ */
+public fun <Direction : FinderDirection<Direction>> OptimisticMagicFinder<Direction>.repurpose(magicBytes: List<UByte>, bounds: Pair<ULong, ULong>, initialGuess: Pair<ULong, Boolean>?): OptimisticMagicFinder<Direction> {
+    check(magicBytes.size <= STACK_BUFFER_SIZE)
+    this.inner.repurpose(magicBytes, bounds)
+    this.initialGuess = initialGuess
+    return this
+}
+
+/**
+ * Equivalent to `nextBack`, with an optional initial guess attempted before
+ * proceeding with reading from the back of the reader.
+ */
+public fun <Direction : FinderDirection<Direction>, R> OptimisticMagicFinder<Direction>.next(reader: R): ZipResult<ULong?> where R : Read<R>, R : Seek {
+    when (val matchVal = this.initialGuess) {
+        null -> {}
+        else -> {
+            val v = matchVal.first
+            val mandatory = matchVal.second
+            when (val tryResult = reader.seek(SeekFrom.Start(v))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            val buffer = MutableList(STACK_BUFFER_SIZE) { 0 }
+            val buffer1 = buffer.subList(0, this.inner.finder.needle().size)
+            // Attempt to match only if there's enough space for the needle
+            if (v.saturatingAdd(buffer1.len().toULong()) <= this.inner.bounds.second) {
+                when (val tryResult = reader.readExact(buffer1)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+                // If a match is found, yield it.
+                if (this.inner.finder.needle() == buffer1) {
+                    this.initialGuess.also { this.initialGuess = null }
+                    when (val tryResult = reader.seek(SeekFrom.Start(v))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+                    return Result.Ok(v)
+                }
+            }
+            // If a match is not found, but the initial guess was mandatory, return an error.
+            if (mandatory) {
+                return Result.Ok(null)
+            }
+            // If the initial guess was not mandatory, remove it, as it was not found.
+            this.initialGuess.also { this.initialGuess = null }
+        }
+    }
+    return this.inner.next(reader)
+}

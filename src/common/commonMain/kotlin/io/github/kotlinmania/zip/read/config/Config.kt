@@ -12,7 +12,9 @@ public open class Config(
 ) {
     public open fun clone(): Config = Config(archiveOffset)
 
-    public companion object
+    public companion object {
+        public fun default(): Config = Config(null as ArchiveOffset)
+    }
 }
 
 /**

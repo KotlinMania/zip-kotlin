@@ -68,8 +68,28 @@ zip-commonMain = [
   "zeroize-kotlin",
   "time-kotlin",
   "hmac-kotlin",
+  "anyhow-kotlin",
 ]
 zip-commonTest = [
   "tempfile-kotlin",
   "anyhow-kotlin",
+]
+zip-kotlin-aes-crypto-featureTest = [
+  "rust-lang-kotlin",
+]
+zip-kotlin-aes-crypto-featureMain = [
+  "anyhow-kotlin",
+  "constant-time-eq-kotlin",
+  "getrandom-kotlin",
+  "hmac-kotlin",
+  "rust-lang-kotlin",
+  "sha1-kotlin",
+  "zeroize-kotlin",
+]
+zip-kotlin-lzma-featureMain = [
+  "anyhow-kotlin",
+  "rust-lang-kotlin",
+]
+zip-kotlin-time-featureTest = [
+  "time-kotlin",
 ]

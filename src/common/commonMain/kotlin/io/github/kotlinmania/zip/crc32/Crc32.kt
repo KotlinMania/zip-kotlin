@@ -1,9 +1,18 @@
 // port-lint: source crc32.rs
 package io.github.kotlinmania.zip.crc32
 
+import io.github.kotlinmania.anyhow.error.new
+import io.github.kotlinmania.crc32fast.Hasher
+import io.github.kotlinmania.rustlang.alloc.alloc.Global
+import io.github.kotlinmania.rustlang.alloc.io.read.Read
+import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
+import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.core.clone.clone
-import io.github.kotlinmania.rustlang.core.error.Error
+import io.github.kotlinmania.rustlang.core.io.error.Error
+import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
 import io.github.kotlinmania.rustlang.core.result.Result
+import io.github.kotlinmania.rustlang.core.slice.len
+import io.github.kotlinmania.rustlang.core.str.len
 
 // Helper module to compute a CRC32 checksum
 
@@ -33,10 +42,10 @@ public open class Crc32Reader<R>(
     }
 }
 
-public fun invalidChecksum(): Error = Error.new(ErrorKind.InvalidData, "Invalid checksum")
+internal fun invalidChecksum(): Error = Error.new(ErrorKind.InvalidData, "Invalid checksum")
 
 public fun <R : Read<R>> Crc32Reader<R>.read(buf: MutableList<UByte>): Result<Int, Error> {
-    val count = when (val tryResult = this.inner.read(buf)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Int, Error>(tryResult.errValue()) }
+    val count = when (val tryResult = this.inner.read(buf)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Int, Error>(tryResult.errValue()) }
     if (this.enabled) {
         if (count == 0 && !buf.isEmpty() && !this.checkMatches()) {
             return Result.Err<Int, Error>(invalidChecksum())
@@ -46,11 +55,11 @@ public fun <R : Read<R>> Crc32Reader<R>.read(buf: MutableList<UByte>): Result<In
     return Result.Ok<Int, Error>(count)
 }
 
-public fun <R : Read<R>> Crc32Reader<R>.readToEnd(buf: MutableList<UByte>): Result<Int, Error> {
-    val start = buf.size
-    val n = when (val tryResult = this.inner.readToEnd(buf)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Int, Error>(tryResult.errValue()) }
+public fun <R : Read<R>> Crc32Reader<R>.readToEnd(buf: Vec<UByte, Global>): Result<Int, Error> {
+    val start = buf.len()
+    val n = when (val tryResult = this.inner.readToEnd(buf)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Int, Error>(tryResult.errValue()) }
     if (this.enabled) {
-        this.hasher.update(((buf).subList(start, (buf).size)))
+        this.hasher.update(((buf).asSlice().subList(start, (buf).len())))
         if (!this.checkMatches()) {
             return Result.Err<Int, Error>(invalidChecksum())
         }
@@ -58,11 +67,11 @@ public fun <R : Read<R>> Crc32Reader<R>.readToEnd(buf: MutableList<UByte>): Resu
     return Result.Ok<Int, Error>(n)
 }
 
-public fun <R : Read<R>> Crc32Reader<R>.readToString(buf: String): Result<Int, Error> {
-    val start = buf.length
-    val n = when (val tryResult = this.inner.readToString(buf)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Int, Error>(tryResult.errValue()) }
+public fun <R : Read<R>> Crc32Reader<R>.readToString(buf: RustAllocString): Result<Int, Error> {
+    val start = buf.len()
+    val n = when (val tryResult = this.inner.readToString(buf)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Int, Error>(tryResult.errValue()) }
     if (this.enabled) {
-        this.hasher.update(((buf.encodeToByteArray().map { it.toUByte() }).subList(start, (buf.encodeToByteArray().map { it.toUByte() }).size)))
+        this.hasher.update(((buf.asBytes()).subList(start, (buf.asBytes()).size)))
         if (!this.checkMatches()) {
             return Result.Err<Int, Error>(invalidChecksum())
         }

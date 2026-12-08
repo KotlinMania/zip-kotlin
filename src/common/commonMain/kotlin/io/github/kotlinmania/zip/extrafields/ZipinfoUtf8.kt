@@ -1,8 +1,9 @@
 // port-lint: source extra_fields/zipinfo_utf8.rs
-@file:OptIn(ExperimentalUnsignedTypes::class)
-
 package io.github.kotlinmania.zip.extrafields
 
+import io.github.kotlinmania.crc32fast.Hasher
+import io.github.kotlinmania.rustlang.alloc.io.read.Read
+import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.mem.sizeOf
 import io.github.kotlinmania.rustlang.core.num.checkedSub
@@ -36,11 +37,11 @@ public open class UnicodeExtraField(
     public companion object {
         public fun <R : Read<R>> tryFromReader(reader: R, len: UShort): ZipResult<UnicodeExtraField> {
             // Read and discard version byte
-            when (val tryResult = reader.readExact(ubyteArrayOf(0u.toUByte()))) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            val crc32 = when (val tryResult = reader.readU32Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            val contentLen = when (val tryResult = run { val optRecv0 = (len.toInt()).checkedSub((sizeOf<UByte>(typeLayoutT = PrimitiveLayouts.U8) + sizeOf<UInt>(typeLayoutT = PrimitiveLayouts.U32)).toInt()); val optErr0 = ZipError.InvalidArchive("Unicode extra field is too small"); if (optRecv0 != null) Result.Ok(optRecv0) else Result.Err(optErr0) }) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            var content = MutableList(contentLen) { 0u.toUByte() }.intoBoxedSlice()
-            when (val tryResult = reader.readExact(content)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+            when (val tryResult = reader.readExact(mutableListOf(0u.toUByte()))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            val crc32 = when (val tryResult = reader.readU32Le()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            val contentLen = when (val tryResult = run { val optRecv0 = (len.toInt()).checkedSub(sizeOf<UByte>(typeLayoutT = PrimitiveLayouts.U8) + sizeOf<UInt>(typeLayoutT = PrimitiveLayouts.U32)); val optErr0 = ZipError.InvalidArchive("Unicode extra field is too small"); if (optRecv0 != null) Result.Ok<Int, ZipError>(optRecv0) else Result.Err<Int, ZipError>(optErr0) }) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            val content = Vec.fromElem(0u.toUByte(), contentLen).intoBoxedSlice()
+            when (val tryResult = reader.readExact(content)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
             return Result.Ok(UnicodeExtraField(crc32 = crc32, content = content))
         }
     }

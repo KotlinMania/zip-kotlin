@@ -1,6 +1,8 @@
 // port-lint: source extra_fields/ntfs.rs
 package io.github.kotlinmania.zip.extrafields.ntfs
 
+import io.github.kotlinmania.nttime.FileTime
+import io.github.kotlinmania.rustlang.alloc.io.read.Read
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.zip.result.ZipError
 import io.github.kotlinmania.zip.result.ZipResult
@@ -16,9 +18,9 @@ import io.github.kotlinmania.zip.result.ZipResult
  * [Windows file times]: https://docs.microsoft.com/en-us/windows/win32/sysinfo/file-times
  */
 public open class Ntfs(
-    public var mtime: ULong,
-    public var atime: ULong,
-    public var ctime: ULong,
+    internal var mtime: ULong,
+    internal var atime: ULong,
+    internal var ctime: ULong,
 ) {
     public open fun clone(): Ntfs = Ntfs(mtime, atime, ctime)
 
@@ -65,18 +67,18 @@ public open class Ntfs(
                 return Result.Err(ZipError.UnsupportedArchive("NTFS extra field has an unsupported length"))
             }
             // Read reserved for future use.
-            when (val tryResult = reader.readU32Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            val tag = when (val tryResult = reader.readU16Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            if (tag != 0x0001) {
+            when (val tryResult = reader.readU32Le()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            val tag = when (val tryResult = reader.readU16Le()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            if (tag != 0x0001u.toUShort()) {
                 return Result.Err(ZipError.UnsupportedArchive("NTFS extra field has an unsupported attribute tag"))
             }
-            val size = when (val tryResult = reader.readU16Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            if (size != 24) {
+            val size = when (val tryResult = reader.readU16Le()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            if (size != 24u.toUShort()) {
                 return Result.Err(ZipError.UnsupportedArchive("NTFS extra field has an unsupported attribute size"))
             }
-            val mtime = when (val tryResult = reader.readU64Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            val atime = when (val tryResult = reader.readU64Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-            val ctime = when (val tryResult = reader.readU64Le()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+            val mtime = when (val tryResult = reader.readU64Le()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            val atime = when (val tryResult = reader.readU64Le()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+            val ctime = when (val tryResult = reader.readU64Le()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
             return Result.Ok(Ntfs(mtime = mtime, atime = atime, ctime = ctime))
         }
     }

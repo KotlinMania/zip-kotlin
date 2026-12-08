@@ -1,6 +1,9 @@
 // port-lint: tests aes.rs
 package io.github.kotlinmania.zip.aes
 
+import io.github.kotlinmania.rustlang.alloc.vec.Vec
+import io.github.kotlinmania.rustlang.alloc.vec.new
+import io.github.kotlinmania.rustlang.core.io.cursor.Cursor
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.slice.len
 import io.github.kotlinmania.rustlang.core.str.len
@@ -16,20 +19,20 @@ import io.github.kotlinmania.zip.types.AesMode
 /**
  * Checks whether `AesReader` can successfully decrypt what `AesWriter` produces.
  */
-public fun roundtrip(aesMode: AesMode, password: List<UByte>, plaintext: List<UByte>): Result<Boolean, ZipError> {
-    val buf = Cursor.new(mutableListOf())
-    val readBuffer = mutableListOf()
+internal fun roundtrip(aesMode: AesMode, password: List<UByte>, plaintext: List<UByte>): Result<Boolean, ZipError> {
+    val buf = Cursor.new(Vec.new())
+    val readBuffer = Vec.new()
     run {
-        val writer = when (val tryResult = AesWriter.new(buf, aesMode, password)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
-        when (val tryResult = writer.writeAll(plaintext)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
-        when (val tryResult = writer.finish()) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
+        val writer = when (val tryResult = AesWriter.new(buf, aesMode, password)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
+        when (val tryResult = writer.writeAll(plaintext)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
+        when (val tryResult = writer.finish()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
     }
     // Reset cursor position to the beginning.
     buf.setPosition(0)
     run {
         val compressedLength = buf.getRef().len().toULong()
-        val reader = when (val tryResult = AesReader.new(buf, aesMode, compressedLength).validate(password)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
-        when (val tryResult = reader.readToEnd(readBuffer)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
+        val reader = when (val tryResult = AesReader.new(buf, aesMode, compressedLength).validate(password)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
+        when (val tryResult = reader.readToEnd(readBuffer)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err<Boolean, ZipError>(tryResult.errValue()) }
     }
     return Result.Ok<Boolean, ZipError>(plaintext == readBuffer)
 }

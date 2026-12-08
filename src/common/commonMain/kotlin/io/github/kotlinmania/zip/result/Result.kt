@@ -1,10 +1,13 @@
 // port-lint: source result.rs
 package io.github.kotlinmania.zip.result
 
+import io.github.kotlinmania.anyhow.error.new
+import io.github.kotlinmania.displaydoc.Display
 import io.github.kotlinmania.rustlang.alloc.string.FromUtf8Error
-import io.github.kotlinmania.rustlang.core.error.Error
+import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
 import io.github.kotlinmania.rustlang.core.num.error.TryFromIntError
 import io.github.kotlinmania.rustlang.core.result.Result
+import io.github.kotlinmania.thiserror.Error
 
 // Error types that can be emitted from this library
 
@@ -20,7 +23,7 @@ public sealed class ZipError {
     /**
      * i/o error: (0)
      */
-    public data class Io(public var value: Error) : ZipError()
+    public data class Io(public var value: io.github.kotlinmania.rustlang.core.io.error.Error) : ZipError()
     /**
      * invalid Zip archive: (0)
      */
@@ -43,10 +46,12 @@ public sealed class ZipError {
          * The text used as an error when a password is required and not supplied
          *
          * ```kotlin
+         * import io.github.kotlinmania.rustlang.core.result.Result
+         *
          * run {
          *     val matchVal = archive.byIndex(1)
          *     when {
-         *         matchVal is Err && matchVal.value is ZipError.UnsupportedArchive && (matchVal.value as ZipError.UnsupportedArchive).value == ZipError.PASSWORD_REQUIRED -> println("a password is needed to unzip this file")
+         *         matchVal is Result.Err && matchVal.errValue() is ZipError.UnsupportedArchive && (matchVal.errValue() as ZipError.UnsupportedArchive).value == ZipError.PASSWORD_REQUIRED -> println("a password is needed to unzip this file")
          *         else -> Unit
          *     }
          * }
@@ -60,7 +65,7 @@ public sealed class ZipError {
     }
 }
 
-public fun fromError(err: ZipError): Error {
+public fun fromError(err: ZipError): io.github.kotlinmania.rustlang.core.io.error.Error {
     val kind =
         when (err) {
             is ZipError.Io -> {
@@ -72,16 +77,14 @@ public fun fromError(err: ZipError): Error {
             ZipError.FileNotFound -> ErrorKind.NotFound
             ZipError.InvalidPassword -> ErrorKind.InvalidInput
         }
-    return Error.new(kind, err)
+    return io.github.kotlinmania.rustlang.core.io.error.Error.new(kind, err)
 }
 
 /**
  * Error type for time parsing
  */
 public open class DateTimeRangeError : Error {
-    public open fun fmt(fmt: StringBuilder) {
-        fmt.append("a date could not be represented within the bounds the MS-DOS date range (1980-2107)")
-    }
+    public open fun fmt(fmt: StringBuilder): Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> = run { fmt.append("a date could not be represented within the bounds the MS-DOS date range (1980-2107)"); Result.Ok<Unit, io.github.kotlinmania.rustlang.core.fmt.Error>(Unit) }
 
     public companion object {
         // TryFromIntError is also an out-of-range error.

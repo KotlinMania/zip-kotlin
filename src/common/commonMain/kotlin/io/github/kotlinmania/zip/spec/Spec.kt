@@ -3,8 +3,13 @@
 
 package io.github.kotlinmania.zip.spec
 
-import io.github.kotlinmania.rustlang.core.cmp.max
+import io.github.kotlinmania.rustlang.alloc.io.read.Read
+import io.github.kotlinmania.rustlang.alloc.vec.Vec
 import io.github.kotlinmania.rustlang.core.cmp.min
+import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
+import io.github.kotlinmania.rustlang.core.io.seek.Seek
+import io.github.kotlinmania.rustlang.core.io.seek.SeekFrom
+import io.github.kotlinmania.rustlang.core.io.write.Write
 import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.mem.TransparentTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.TypeLayout
@@ -12,8 +17,7 @@ import io.github.kotlinmania.rustlang.core.mem.UnresolvedTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.alignUpBytes
 import io.github.kotlinmania.rustlang.core.mem.allocateNativeCell
 import io.github.kotlinmania.rustlang.core.mem.constPtrFromRustCast
-import io.github.kotlinmania.rustlang.core.mem.linearMutSliceView
-import io.github.kotlinmania.rustlang.core.mem.linearSliceView
+import io.github.kotlinmania.rustlang.core.mem.kmCompareValues
 import io.github.kotlinmania.rustlang.core.mem.maybeuninit.MaybeUninit
 import io.github.kotlinmania.rustlang.core.mem.mutPtrFromRustCast
 import io.github.kotlinmania.rustlang.core.mem.sizeOf
@@ -30,16 +34,19 @@ import io.github.kotlinmania.rustlang.core.ptr.MutPtr
 import io.github.kotlinmania.rustlang.core.ptr.constptr.len
 import io.github.kotlinmania.rustlang.core.ptr.mutptr.len
 import io.github.kotlinmania.rustlang.core.ptr.mutptr.write
-import io.github.kotlinmania.rustlang.core.ptr.mutptr.writeBytes
-import io.github.kotlinmania.rustlang.core.ptr.writeBytes
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.slice.len
-import io.github.kotlinmania.rustlang.core.str.chars
 import io.github.kotlinmania.rustlang.core.str.len
+import io.github.kotlinmania.rustlang.core.str.rustChars
 import io.github.kotlinmania.zip.read.config.ArchiveOffset
+import io.github.kotlinmania.zip.read.magicfinder.Backwards
 import io.github.kotlinmania.zip.read.magicfinder.Forward
 import io.github.kotlinmania.zip.read.magicfinder.MagicFinder
 import io.github.kotlinmania.zip.read.magicfinder.OptimisticMagicFinder
+import io.github.kotlinmania.zip.read.magicfinder.new
+import io.github.kotlinmania.zip.read.magicfinder.next
+import io.github.kotlinmania.zip.read.magicfinder.repurpose
+import io.github.kotlinmania.zip.read.seek
 import io.github.kotlinmania.zip.result.ZipError
 import io.github.kotlinmania.zip.result.ZipResult
 import io.github.kotlinmania.zip.types.ZipCentralEntryBlock
@@ -59,7 +66,7 @@ import io.github.kotlinmania.zip.types.ZipCentralEntryBlock
  */
 public open class Magic internal constructor(
     public val fieldStorage: MutPtr,
-    public val fieldLayout: TypeLayout<UInt> = UnresolvedTypeLayout(),
+    public val fieldLayout: TypeLayout<UInt> = PrimitiveLayouts.U32,
 ) {
     public var field0: UInt
         get() = value
@@ -71,7 +78,7 @@ public open class Magic internal constructor(
         get() = fieldLayout.readNative(fieldStorage.rawAddress)
         set(value) { fieldLayout.writeNative(fieldStorage.rawAddress, value) }
 
-    internal constructor(value: UInt, fieldLayout: TypeLayout<UInt> = UnresolvedTypeLayout()) : this(allocateNativeCell(value, fieldLayout), fieldLayout)
+    internal constructor(value: UInt, fieldLayout: TypeLayout<UInt> = PrimitiveLayouts.U32) : this(allocateNativeCell(value, fieldLayout), fieldLayout)
 
     public fun pointerLayout(): TypeLayout<Magic> = TransparentTypeLayout(fieldLayout, { ptr, layout -> Magic(ptr, layout) }, { it.value })
 
@@ -84,13 +91,13 @@ public open class Magic internal constructor(
     public open fun toLe(): Magic = Magic(this.value.toLe(), fieldLayout = PrimitiveLayouts.U32)
 
     public companion object {
-        public operator fun invoke(value: UInt, fieldLayout: TypeLayout<UInt> = UnresolvedTypeLayout()): Magic = Magic(value, fieldLayout)
+        public operator fun invoke(value: UInt, fieldLayout: TypeLayout<UInt> = PrimitiveLayouts.U32): Magic = Magic(value, fieldLayout)
 
-        public fun fromFieldStorage(fieldStorage: MutPtr, fieldLayout: TypeLayout<UInt> = UnresolvedTypeLayout()): Magic = Magic(fieldStorage, fieldLayout)
+        public fun fromFieldStorage(fieldStorage: MutPtr, fieldLayout: TypeLayout<UInt> = PrimitiveLayouts.U32): Magic = Magic(fieldStorage, fieldLayout)
 
-        public fun literal(x: UInt, fieldLayout: TypeLayout<UInt> = UnresolvedTypeLayout()): Magic = Magic(x, fieldLayout = fieldLayout)
+        public fun literal(x: UInt, fieldLayout: TypeLayout<UInt> = PrimitiveLayouts.U32): Magic = Magic(x, fieldLayout = fieldLayout)
 
-        public fun fromLeBytes(bytes: UByteArray, fieldLayout: TypeLayout<UInt> = UnresolvedTypeLayout()): Magic = Magic(run { val bytesTmp0 = bytes; ((bytesTmp0[3].toUInt() shl 24) or (bytesTmp0[2].toUInt() shl 16) or (bytesTmp0[1].toUInt() shl 8) or bytesTmp0[0].toUInt()) }, fieldLayout = fieldLayout)
+        public fun fromLeBytes(bytes: UByteArray, fieldLayout: TypeLayout<UInt> = PrimitiveLayouts.U32): Magic = Magic(run { val bytesTmp0 = bytes; ((bytesTmp0[3].toUInt() shl 24) or (bytesTmp0[2].toUInt() shl 16) or (bytesTmp0[1].toUInt() shl 8) or bytesTmp0[0].toUInt()) }, fieldLayout = fieldLayout)
 
         public val LOCAL_FILE_HEADER_SIGNATURE: Magic = Magic.literal(0x04034b50u, fieldLayout = PrimitiveLayouts.U32)
 
@@ -109,7 +116,7 @@ public open class Magic internal constructor(
  */
 public open class ExtraFieldMagic internal constructor(
     public val fieldStorage: MutPtr,
-    public val fieldLayout: TypeLayout<UShort> = UnresolvedTypeLayout(),
+    public val fieldLayout: TypeLayout<UShort> = PrimitiveLayouts.U16,
 ) {
     public var field0: UShort
         get() = value
@@ -121,7 +128,7 @@ public open class ExtraFieldMagic internal constructor(
         get() = fieldLayout.readNative(fieldStorage.rawAddress)
         set(value) { fieldLayout.writeNative(fieldStorage.rawAddress, value) }
 
-    internal constructor(value: UShort, fieldLayout: TypeLayout<UShort> = UnresolvedTypeLayout()) : this(allocateNativeCell(value, fieldLayout), fieldLayout)
+    internal constructor(value: UShort, fieldLayout: TypeLayout<UShort> = PrimitiveLayouts.U16) : this(allocateNativeCell(value, fieldLayout), fieldLayout)
 
     public fun pointerLayout(): TypeLayout<ExtraFieldMagic> = TransparentTypeLayout(fieldLayout, { ptr, layout -> ExtraFieldMagic(ptr, layout) }, { it.value })
 
@@ -135,13 +142,13 @@ public open class ExtraFieldMagic internal constructor(
     public open fun toLe(): ExtraFieldMagic = ExtraFieldMagic(this.value.toLe(), fieldLayout = PrimitiveLayouts.U16)
 
     public companion object {
-        public operator fun invoke(value: UShort, fieldLayout: TypeLayout<UShort> = UnresolvedTypeLayout()): ExtraFieldMagic = ExtraFieldMagic(value, fieldLayout)
+        public operator fun invoke(value: UShort, fieldLayout: TypeLayout<UShort> = PrimitiveLayouts.U16): ExtraFieldMagic = ExtraFieldMagic(value, fieldLayout)
 
-        public fun fromFieldStorage(fieldStorage: MutPtr, fieldLayout: TypeLayout<UShort> = UnresolvedTypeLayout()): ExtraFieldMagic = ExtraFieldMagic(fieldStorage, fieldLayout)
+        public fun fromFieldStorage(fieldStorage: MutPtr, fieldLayout: TypeLayout<UShort> = PrimitiveLayouts.U16): ExtraFieldMagic = ExtraFieldMagic(fieldStorage, fieldLayout)
 
-        public fun literal(x: UShort, fieldLayout: TypeLayout<UShort> = UnresolvedTypeLayout()): ExtraFieldMagic = ExtraFieldMagic(x, fieldLayout = fieldLayout)
+        public fun literal(x: UShort, fieldLayout: TypeLayout<UShort> = PrimitiveLayouts.U16): ExtraFieldMagic = ExtraFieldMagic(x, fieldLayout = fieldLayout)
 
-        public fun fromLeBytes(bytes: UByteArray, fieldLayout: TypeLayout<UShort> = UnresolvedTypeLayout()): ExtraFieldMagic = ExtraFieldMagic(run { val bytesTmp1 = bytes; ((bytesTmp1[1].toInt() shl 8) or bytesTmp1[0].toInt()).toUShort() }, fieldLayout = fieldLayout)
+        public fun fromLeBytes(bytes: UByteArray, fieldLayout: TypeLayout<UShort> = PrimitiveLayouts.U16): ExtraFieldMagic = ExtraFieldMagic(run { val bytesTmp1 = bytes; ((bytesTmp1[1].toInt() shl 8) or bytesTmp1[0].toInt()).toUShort() }, fieldLayout = fieldLayout)
 
         public val ZIP64_EXTRA_FIELD_TAG: ExtraFieldMagic = ExtraFieldMagic.literal(0x0001u.toUShort(), fieldLayout = PrimitiveLayouts.U16)
     }
@@ -158,36 +165,45 @@ public open class ExtraFieldMagic internal constructor(
  * written to the end of the file.
  *
  * ```kotlin
+ * import io.github.kotlinmania.rustlang.alloc.io.bufread.BufRead
+ * import io.github.kotlinmania.rustlang.alloc.io.read.Read
+ * import io.github.kotlinmania.rustlang.alloc.string.RustAllocString
  * import io.github.kotlinmania.rustlang.core.error.Error
- * import std.io.Cursor
- * import std.io.prelude.*
+ * import io.github.kotlinmania.rustlang.core.io.error.ErrorKind
+ * import io.github.kotlinmania.rustlang.core.result.Result
+ * import io.github.kotlinmania.rustlang.std.io.Cursor
+ * import io.github.kotlinmania.rustlang.std.io.Seek
+ * import io.github.kotlinmania.rustlang.std.io.Write
+ * import zip.CompressionMethod
+ * import zip.ZIP64_BYTES_THR
  * import zip.ZipWriter
  * import zip.write.SimpleFileOptions
  *
- * var zip = ZipWriter.new(Cursor.new(mutableListOf()))
+ * var zip = ZipWriter.new(Cursor.new(Vec.new()))
  * // Writing an extremely large file for this test is faster without compression.
  * val options = SimpleFileOptions.default().compressionMethod(CompressionMethod.Stored)
  * val bigLen: Int = (ZIP64_BYTES_THR.toInt()) + 1
- * val bigBuf = MutableList(bigLen) { 0u.toUByte() }
- * zip.startFile("zero.dat", options).getOrElse { return Result.failure(it) }
+ * val bigBuf = Vec.fromElem(0u.toUByte(), bigLen)
+ * when (val tryResult = zip.startFile("zero.dat", options)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
  * // This is too big!
- * val res = zip.writeAll(bigBuf).err().unwrap()
- * check(res.kind() == io.ErrorKind.Other)
- * val description = "$res"
+ * val res = zip.writeAll((bigBuf).asSlice()).err().unwrap()
+ * check(res.kind() == ErrorKind.Other)
+ * val description = RustAllocString.from("$res")
  * check(description == "Large file option has not been set")
  * // Attempting to write anything further to the same zip will still succeed, but the previous
  * // failing entry has been removed.
- * zip.startFile("one.dat", options).getOrElse { return Result.failure(it) }
- * val zip1 = zip.finishIntoReadable().getOrElse { return Result.failure(it) }
- * val names: Vec = zip1.fileNames().collect()
- * check(names == listOf("one.dat"))
+ * when (val tryResult = zip.startFile("one.dat", options)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+ * val zip1 = when (val tryResult = zip.finishIntoReadable()) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
+ * val names = zip1.fileNames().collect()
+ * check(names.asSlice() == listOf("one.dat"))
  * // Create a new zip output.
- * var zip2 = ZipWriter.new(Cursor.new(mutableListOf()))
+ * var zip2 = ZipWriter.new(Cursor.new(Vec.new()))
  * // This time, create a zip64 record for the file.
  * val options1 = options.largeFile(true)
- * zip2.startFile("zero.dat", options1).getOrElse { return Result.failure(it) }
+ * when (val tryResult = zip2.startFile("zero.dat", options1)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
  * // This succeeds because we specified that it could be a large file.
- * check(zip2.writeAll(bigBuf).isOk())
+ * check(zip2.writeAll((bigBuf).asSlice()).isOk())
+ * return Result.Ok(Unit)
  * ```
  */
 public val ZIP64_BYTES_THR: ULong = UInt.MAX_VALUE.toULong()
@@ -213,12 +229,16 @@ public val ZIP64_ENTRY_THR: Int = UShort.MAX_VALUE.toInt()
 public interface Pod<T> {
     public fun zeroed(): T = MaybeUninit.zeroed(UnresolvedTypeLayout<T>()).assumeInit()
 
-    public fun asBytes(): List<UByte> = linearSliceView((constPtrFromRustCast(this)).let { ptrSrc -> ConstPtr(ptrSrc.rawAddress, ptrSrc.rawMeta) }, sizeOf<T>(typeLayoutT = UnresolvedTypeLayout<T>()).toInt(), PrimitiveLayouts.U8)
+    public fun asBytes(): List<UByte> = Slice.fromRawParts((constPtrFromRustCast(this)).let { ptrSrc -> ConstPtr(ptrSrc.rawAddress, ptrSrc.rawMeta) }, sizeOf<T>(typeLayoutT = UnresolvedTypeLayout<T>()))
 
-    public fun asBytesMut(): MutableList<UByte> = linearMutSliceView((mutPtrFromRustCast(this)).let { ptrSrc -> MutPtr(ptrSrc.rawAddress, ptrSrc.rawMeta) }, sizeOf<T>(typeLayoutT = UnresolvedTypeLayout<T>()).toInt(), PrimitiveLayouts.U8)
+    public fun asBytesMut(): MutableList<UByte> = Slice.fromRawPartsMut((mutPtrFromRustCast(this)).let { ptrSrc -> MutPtr(ptrSrc.rawAddress, ptrSrc.rawMeta) }, sizeOf<T>(typeLayoutT = UnresolvedTypeLayout<T>()))
+
+    public companion object {
+        public fun <T> zeroed(): T = null
+    }
 }
 
-public interface FixedSizeBlock<SelfType> : Pod<SelfType> {
+public interface FixedSizeBlock<SelfType : FixedSizeBlock<SelfType>> : Pod<SelfType> {
     public val MAGIC: Magic
 
     public fun magic(): Magic
@@ -229,10 +249,10 @@ public interface FixedSizeBlock<SelfType> : Pod<SelfType> {
 
     public fun <R : Read<R>> parse(reader: R): ZipResult<SelfType> {
         val block = this.zeroed()
-        when (val tryResult = reader.readExact(block.asBytesMut())) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+        when (val tryResult = reader.readExact(block.asBytesMut())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
         val block1 = this.fromLe(block)
-        if (block1.magic() != SelfType.MAGIC) {
-            return Result.Err(SelfType.WRONG_MAGIC_ERROR)
+        if (block1.magic() != this.MAGIC) {
+            return Result.Err(this.WRONG_MAGIC_ERROR)
         }
         return Result.Ok(block1)
     }
@@ -241,13 +261,13 @@ public interface FixedSizeBlock<SelfType> : Pod<SelfType> {
 
     public fun <T : Write<T>> write(writer: T): ZipResult<Unit> {
         val block = this.toLe()
-        when (val tryResult = writer.writeAll(block.asBytes())) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+        when (val tryResult = writer.writeAll(block.asBytes())) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
         return Result.Ok(Unit)
     }
 }
 
 public open class Zip32CDEBlock(
-    public var magic: Magic,
+    internal var magic: Magic,
     public var diskNumber: UShort,
     public var diskWithCentralDirectory: UShort,
     public var numberOfFilesOnThisDisk: UShort,
@@ -258,7 +278,13 @@ public open class Zip32CDEBlock(
 ) : Pod<Zip32CDEBlock>, FixedSizeBlock<Zip32CDEBlock> {
     public open fun clone(): Zip32CDEBlock = Zip32CDEBlock(magic, diskNumber, diskWithCentralDirectory, numberOfFilesOnThisDisk, numberOfFiles, centralDirectorySize, centralDirectoryOffset, zipFileCommentLength)
 
+    public override val MAGIC: Magic
+        get() = Companion.MAGIC
+
     public override fun magic(): Magic = this.magic
+
+    public override val WRONG_MAGIC_ERROR: ZipError
+        get() = Companion.WRONG_MAGIC_ERROR
 
     public override fun fromLe(): Zip32CDEBlock {
         this.magic = Magic.fromLe(this.magic)
@@ -317,8 +343,8 @@ public open class Zip32CentralDirectoryEnd(
         if (comment.size > UShort.MAX_VALUE.toInt()) {
             return Result.Err(ZipError.InvalidArchive("EOCD comment length exceeds u16::MAX"))
         }
-        when (val tryResult = block.write(writer)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-        when (val tryResult = writer.writeAll(comment)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+        when (val tryResult = block.write(writer)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()); else -> error("Unexpected Result variant: $tryResult") }
+        when (val tryResult = writer.writeAll(comment)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
         return Result.Ok(Unit)
     }
 
@@ -334,9 +360,9 @@ public open class Zip32CentralDirectoryEnd(
             val centralDirectorySize = structVal.centralDirectorySize
             val centralDirectoryOffset = structVal.centralDirectoryOffset
             val zipFileCommentLength = structVal.zipFileCommentLength
-            var zipFileComment = MutableList(zipFileCommentLength.toInt()) { 0u.toUByte() }.intoBoxedSlice()
+            val zipFileComment = Vec.fromElem(0u.toUByte(), zipFileCommentLength.toInt()).intoBoxedSlice()
             when (val matchVal = reader.readExact(zipFileComment)) {
-                is Result.Err<*, *> -> {
+                is Result.Err -> {
                     val e = matchVal.errValue()
                     if (e.kind() == ErrorKind.UnexpectedEof) {
                         return Result.Err(ZipError.InvalidArchive("EOCD comment exceeds file boundary"))
@@ -351,14 +377,20 @@ public open class Zip32CentralDirectoryEnd(
 }
 
 public open class Zip64CDELocatorBlock(
-    public var magic: Magic,
+    internal var magic: Magic,
     public var diskWithCentralDirectory: UInt,
     public var endOfCentralDirectoryOffset: ULong,
     public var numberOfDisks: UInt,
 ) : Pod<Zip64CDELocatorBlock>, FixedSizeBlock<Zip64CDELocatorBlock> {
     public open fun clone(): Zip64CDELocatorBlock = Zip64CDELocatorBlock(magic, diskWithCentralDirectory, endOfCentralDirectoryOffset, numberOfDisks)
 
+    public override val MAGIC: Magic
+        get() = Companion.MAGIC
+
     public override fun magic(): Magic = this.magic
+
+    public override val WRONG_MAGIC_ERROR: ZipError
+        get() = Companion.WRONG_MAGIC_ERROR
 
     public override fun fromLe(): Zip64CDELocatorBlock {
         this.magic = Magic.fromLe(this.magic)
@@ -437,7 +469,7 @@ public open class Zip64CentralDirectoryEndLocator(
 }
 
 public open class Zip64CDEBlock(
-    public var magic: Magic,
+    internal var magic: Magic,
     public var recordSize: ULong,
     public var versionMadeBy: UShort,
     public var versionNeededToExtract: UShort,
@@ -450,7 +482,13 @@ public open class Zip64CDEBlock(
 ) : Pod<Zip64CDEBlock>, FixedSizeBlock<Zip64CDEBlock> {
     public open fun clone(): Zip64CDEBlock = Zip64CDEBlock(magic, recordSize, versionMadeBy, versionNeededToExtract, diskNumber, diskWithCentralDirectory, numberOfFilesOnThisDisk, numberOfFiles, centralDirectorySize, centralDirectoryOffset)
 
+    public override val MAGIC: Magic
+        get() = Companion.MAGIC
+
     public override fun magic(): Magic = this.magic
+
+    public override val WRONG_MAGIC_ERROR: ZipError
+        get() = Companion.WRONG_MAGIC_ERROR
 
     public override fun fromLe(): Zip64CDEBlock {
         this.magic = Magic.fromLe(this.magic)
@@ -515,8 +553,8 @@ public open class Zip64CentralDirectoryEnd(
 
     public open fun <T : Write<T>> write(writer: T): ZipResult<Unit> {
         val (block, comment) = this.intoBlockAndComment()
-        when (val tryResult = block.write(writer)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
-        when (val tryResult = writer.writeAll(comment)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+        when (val tryResult = block.write(writer)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()); else -> error("Unexpected Result variant: $tryResult") }
+        when (val tryResult = writer.writeAll(comment)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
         return Result.Ok(Unit)
     }
 
@@ -537,8 +575,8 @@ public open class Zip64CentralDirectoryEnd(
             } else if (recordSize.saturatingAdd(12uL) > maxSize) {
                 return Result.Err(ZipError.InvalidArchive("EOCD64 extends beyond EOCD64 locator"))
             }
-            val zipFileComment = MutableList(recordSize.toInt() - 44) { 0u.toUByte() }.intoBoxedSlice()
-            when (val tryResult = reader.readExact(zipFileComment)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+            val zipFileComment = Vec.fromElem(0u.toUByte(), recordSize.toInt() - 44).intoBoxedSlice()
+            when (val tryResult = reader.readExact(zipFileComment)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
             return Result.Ok(Zip64CentralDirectoryEnd(recordSize = recordSize, versionMadeBy = versionMadeBy, versionNeededToExtract = versionNeededToExtract, diskNumber = diskNumber, diskWithCentralDirectory = diskWithCentralDirectory, numberOfFilesOnThisDisk = numberOfFilesOnThisDisk, numberOfFiles = numberOfFiles, centralDirectorySize = centralDirectorySize, centralDirectoryOffset = centralDirectoryOffset, extensibleDataSector = zipFileComment))
         }
     }
@@ -613,12 +651,12 @@ public fun <R> findCentralDirectory(reader: R, archiveOffset: ArchiveOffset, end
     val EOCD64_SIG_BYTES: UByteArray = Magic.ZIP64_CENTRAL_DIRECTORY_END_SIGNATURE.toLeBytes()
     val CDFH_SIG_BYTES: UByteArray = Magic.CENTRAL_DIRECTORY_HEADER_SIGNATURE.toLeBytes()
     // Instantiate the mandatory finder
-    val eocdFinder = MagicFinder.new(EOCD_SIG_BYTES, 0, endExclusive)
-    val subfinder: OptimisticMagicFinder<Forward>? = null
+    val eocdFinder = MagicFinder.new<Backwards>(EOCD_SIG_BYTES.asList(), 0uL, endExclusive)
+    var subfinder: OptimisticMagicFinder<Forward>? = null
     // Keep the last errors for cases of improper EOCD instances.
     var parsingError = null
     while (true) {
-        val matchVal = when (val tryResult = eocdFinder.next(reader)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+        val matchVal = when (val tryResult = eocdFinder.next(reader, { wArg0, wArg1 -> Backwards.scopeWindow(wArg0, wArg1) })) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()); else -> error("Unexpected Result variant: $tryResult") }
         if (matchVal == null) break
         val eocdOffset = matchVal
         // This was hidden inside a function to collect errors in a single place.
@@ -639,10 +677,10 @@ public fun <R> findCentralDirectory(reader: R, archiveOffset: ArchiveOffset, end
         val eocd1 =
             run {
                 val matchVal1 = Zip32CentralDirectoryEnd.parse(reader)
-                when (matchVal1) { is Result.Ok<*, *> -> {
+                when (matchVal1) { is Result.Ok -> {
                     val eocd = matchVal1.okValue()
                     eocd
-                }; is Result.Err<*, *> -> {
+                }; is Result.Err -> {
                     val e = matchVal1.errValue()
                     if (parsingError == null) {
                         parsingError = e
@@ -658,12 +696,12 @@ public fun <R> findCentralDirectory(reader: R, archiveOffset: ArchiveOffset, end
         }
         val zip64Metadata =
             if (eocd1.mayBeZip64()) {
-                fun tryReadEocd64Locator(reader1: Read<*>, eocdOffset1: ULong): ZipResult<Pair<ULong, Zip64CentralDirectoryEndLocator>> {
+                fun <ImplI> tryReadEocd64Locator(reader1: ImplI, eocdOffset1: ULong): ZipResult<Pair<ULong, Zip64CentralDirectoryEndLocator>> where ImplI : Read<ImplI>, ImplI : Seek {
                     if (eocdOffset1 < sizeOf<Zip64CDELocatorBlock>(typeLayoutT = UnresolvedTypeLayout<Zip64CDELocatorBlock>()).toULong()) {
                         return Result.Err(ZipError.InvalidArchive("EOCD64 Locator does not fit in file"))
                     }
                     val locator64Offset = eocdOffset1 - sizeOf<Zip64CDELocatorBlock>(typeLayoutT = UnresolvedTypeLayout<Zip64CDELocatorBlock>()).toULong()
-                    when (val tryResult = reader1.seek(SeekFrom.Start(locator64Offset))) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+                    when (val tryResult = reader1.seek(SeekFrom.Start(locator64Offset))) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
                     return Result.Ok(Pair(locator64Offset, when (val tryResult = Zip64CentralDirectoryEndLocator.parse(reader1)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()); else -> error("Unexpected Result variant: $tryResult") }))
                 }
                 tryReadEocd64Locator(reader, eocdOffset).ok()
@@ -684,15 +722,15 @@ public fun <R> findCentralDirectory(reader: R, archiveOffset: ArchiveOffset, end
             }
             // Attempt to find the first CDFH
             val subfinder1 =
-                subfinder.getOrInsertWith(OptimisticMagicFinder::newEmpty).repurpose(CDFH_SIG_BYTES, Pair(relativeCdOffset, eocdOffset), when (archiveOffset) {
+                (subfinder ?: (OptimisticMagicFinder.newEmpty()).also { subfinder = it }).repurpose(CDFH_SIG_BYTES, Pair(relativeCdOffset, eocdOffset), when (archiveOffset) {
                     is ArchiveOffset.Known -> {
                         val (n) = archiveOffset
-                        Pair(relativeCdOffset.saturatingAdd(n.toULong()).min(eocdOffset), true)
+                        Pair(relativeCdOffset.saturatingAdd(n).min(eocdOffset.toULong()), true)
                     }
                     else -> Pair(relativeCdOffset, false)
                 })
             // Consistency check: find the first CDFH
-            when (val matchVal2 = when (val tryResult = subfinder1.next(reader)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }) {
+            when (val matchVal2 = when (val tryResult = subfinder1.next(reader)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }) {
                 null -> {}
                 else -> {
                     val cdOffset = matchVal2
@@ -715,30 +753,30 @@ public fun <R> findCentralDirectory(reader: R, archiveOffset: ArchiveOffset, end
         }
         // Attempt to find the EOCD64 with an initial guess
         val subfinder2 =
-            subfinder.getOrInsertWith(OptimisticMagicFinder::newEmpty).repurpose(EOCD64_SIG_BYTES, Pair(locator64.endOfCentralDirectoryOffset, locator64Offset), when (archiveOffset) {
+            (subfinder ?: (OptimisticMagicFinder.newEmpty()).also { subfinder = it }).repurpose(EOCD64_SIG_BYTES, Pair(locator64.endOfCentralDirectoryOffset, locator64Offset), when (archiveOffset) {
                 is ArchiveOffset.Known -> {
                     val (n1) = archiveOffset
-                    Pair(locator64.endOfCentralDirectoryOffset.saturatingAdd(n1).min(locator64Offset), true)
+                    Pair((if (kmCompareValues(locator64.endOfCentralDirectoryOffset.saturatingAdd(n1), locator64Offset) <= 0) locator64.endOfCentralDirectoryOffset.saturatingAdd(n1) else locator64Offset), true)
                 }
                 else -> Pair(locator64.endOfCentralDirectoryOffset, false)
             })
         // Consistency check: Find the EOCD64
         var localError = null
         while (true) {
-            val matchVal3 = when (val tryResult = subfinder2.next(reader)) { is Result.Ok<*, *> -> tryResult.okValue(); is Result.Err<*, *> -> return Result.Err(tryResult.errValue()) }
+            val matchVal3 = when (val tryResult = subfinder2.next(reader)) { is Result.Ok -> tryResult.okValue(); is Result.Err -> return Result.Err(tryResult.errValue()) }
             if (matchVal3 == null) break
             val eocd64Offset = matchVal3
             val archiveOffset2 = eocd64Offset - locator64.endOfCentralDirectoryOffset
             run {
                 val matchVal4 = tryReadEocd64(reader, locator64, locator64Offset.saturatingSub(eocd64Offset))
-                when (matchVal4) { is Result.Ok<*, *> -> {
+                when (matchVal4) { is Result.Ok -> {
                     val eocd64 = matchVal4.okValue()
                     if (eocd64Offset < eocd64.numberOfFiles.saturatingMul(sizeOf<ZipCentralEntryBlock>(typeLayoutT = UnresolvedTypeLayout<ZipCentralEntryBlock>()).toULong()).saturatingAdd(eocd64.centralDirectoryOffset)) {
                         localError = ZipError.InvalidArchive("Invalid EOCD64: inconsistent number of files")
                         continue
                     }
                     return Result.Ok(CentralDirectoryEndInfo(eocd = Pair(eocd1, eocdOffset).into(), eocd64 = Pair(eocd64, eocd64Offset).into(), archiveOffset = archiveOffset2))
-                }; is Result.Err<*, *> -> {
+                }; is Result.Err -> {
                     val e1 = matchVal4.errValue()
                     localError = e1
                 } }
@@ -749,4 +787,4 @@ public fun <R> findCentralDirectory(reader: R, archiveOffset: ArchiveOffset, end
     return Result.Err(run { val optRecv3 = parsingError; val optDefault3 = ZipError.InvalidArchive("Could not find EOCD"); optRecv3 ?: optDefault3 })
 }
 
-public fun isDir(filename: String): Boolean = filename.chars().nextBack().isSomeAnd({ c -> c == '/' || c == '\\' })
+public fun isDir(filename: String): Boolean = (filename.rustChars().lastOrNull()?.let({ c -> c == '/' || c == '\\' }) == true)
