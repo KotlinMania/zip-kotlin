@@ -9,19 +9,20 @@ detekt = "2.0.0-alpha.6"
 ktlint = "14.2.0"
 ktlintEngine = "1.8.0"
 kotlinxBenchmark = "0.5.0"
-constantTimeEq = "0.1.1"
-flate2 = "0.1.1"
-indexmap = "0.1.5"
-sha1 = "0.1.2"
-zeroize = "0.1.1"
+constantTimeEq = "0.1.2"
+indexmap = "0.1.6"
+sha1 = "0.1.3"
+zeroize = "0.1.2"
 tempfile = "0.1.1"
 getrandom = "0.2.0"
-thiserror = "0.2.1"
-anyhow = "0.2.0"
+thiserror = "0.2.3"
+anyhow = "0.2.2"
+time = "0.2.1"
+hmac = "0.1.4"
 clap = "0.1.2"
 
 androidxTestRunner = "1.7.0"
-rustLang = "0.3.2"
+rustLang = "0.3.5"
 
 [plugins]
 android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "androidKmp" }
@@ -41,37 +42,34 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
 collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "collectionsImmutable" }
-flate2 = { module = "io.github.kotlinmania:flate2-kotlin", version.ref = "flate2" }
-constant-time-eq = { module = "io.github.kotlinmania:constant-time-eq-kotlin", version.ref = "constantTimeEq" }
-indexmap = { module = "io.github.kotlinmania:indexmap-kotlin", version.ref = "indexmap" }
-sha1 = { module = "io.github.kotlinmania:sha1-kotlin", version.ref = "sha1" }
-zeroize = { module = "io.github.kotlinmania:zeroize-kotlin", version.ref = "zeroize" }
-tempfile = { module = "io.github.kotlinmania:tempfile-kotlin", version.ref = "tempfile" }
-getrandom = { module = "io.github.kotlinmania:getrandom-kotlin", version.ref = "getrandom" }
-thiserror = { module = "io.github.kotlinmania:thiserror-kotlin", version.ref = "thiserror" }
-anyhow = { module = "io.github.kotlinmania:anyhow-kotlin", version.ref = "anyhow" }
-clap = { module = "io.github.kotlinmania:clap-kotlin", version.ref = "clap" }
+constant-time-eq-kotlin = { module = "io.github.kotlinmania:constant-time-eq-kotlin", version.ref = "constantTimeEq" }
+indexmap-kotlin = { module = "io.github.kotlinmania:indexmap-kotlin", version.ref = "indexmap" }
+sha1-kotlin = { module = "io.github.kotlinmania:sha1-kotlin", version.ref = "sha1" }
+zeroize-kotlin = { module = "io.github.kotlinmania:zeroize-kotlin", version.ref = "zeroize" }
+tempfile-kotlin = { module = "io.github.kotlinmania:tempfile-kotlin", version.ref = "tempfile" }
+getrandom-kotlin = { module = "io.github.kotlinmania:getrandom-kotlin", version.ref = "getrandom" }
+thiserror-kotlin = { module = "io.github.kotlinmania:thiserror-kotlin", version.ref = "thiserror" }
+anyhow-kotlin = { module = "io.github.kotlinmania:anyhow-kotlin", version.ref = "anyhow" }
+time-kotlin = { module = "io.github.kotlinmania:time-kotlin", version.ref = "time" }
+hmac-kotlin = { module = "io.github.kotlinmania:hmac-kotlin", version.ref = "hmac" }
+clap-kotlin = { module = "io.github.kotlinmania:clap-kotlin", version.ref = "clap" }
 
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 rust-lang-kotlin = { module = "io.github.kotlinmania:rust-lang-kotlin", version.ref = "rustLang" }
 
 [bundles]
 zip-commonMain = [
-  "flate2",
-  "kotlinx-coroutines-core",
-  "kotlinx-datetime",
-  "collections-immutable",
-  "indexmap",
-  "getrandom",
-  "thiserror",
   "rust-lang-kotlin",
+  "indexmap-kotlin",
+  "thiserror-kotlin",
+  "getrandom-kotlin",
+  "constant-time-eq-kotlin",
+  "sha1-kotlin",
+  "zeroize-kotlin",
+  "time-kotlin",
+  "hmac-kotlin",
 ]
 zip-commonTest = [
-  "constant-time-eq",
-  "zeroize",
-  "tempfile",
-  "anyhow",
-]
-rust-lang-commonMain = [
-  "rust-lang-kotlin",
+  "tempfile-kotlin",
+  "anyhow-kotlin",
 ]
